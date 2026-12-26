@@ -1,0 +1,12 @@
+AuditTrail:
+  Type: AWS::CloudTrail::Trail
+  Condition: TrailAllowed
+  DependsOn: LogBucketPolicy
+  Properties:
+    TrailName: esro-trail
+    S3BucketName: !Ref LogBucket
+    S3KeyPrefix: cloudtrail
+    IsLogging: true
+    IsMultiRegionTrail: true
+    IncludeGlobalServiceEvents: true
+    EnableLogFileValidation: true

@@ -1,0 +1,207 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Web tier for the ESRO website - servers, scaling, target group and listener
+
+# The network, load balancer, database and IAM role already exist.
+# This template builds only the web tier in front of them.
+
+Parameters:
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+    Default: vpc-057a449863bfc4066
+    Description: Project VPC
+  PrivateSubnets:
+    Type: List<AWS::EC2::Subnet::Id>
+    Description: Choose Private Subnet 1 AND Private Subnet 2
+  WebSecurityGroup:
+    Type: AWS::EC2::SecurityGroup::Id
+    Default: sg-04cdb71f7b666821d
+    Description: Inventory-App, which accepts traffic only from the load balancer
+  ImageId:
+    Type: AWS::EC2::Image::Id
+    Default: ami-0c3d86b21990615b4
+    Description: Prebuilt image esro-web-v1
+  InstanceProfile:
+    Type: String
+    Default: Inventory-App-Role
+    Description: IAM role the servers use
+  LoadBalancerArn:
+    Type: String
+    Default: arn:aws:elasticloadbalancing:us-east-1:068329583539:loadbalancer/app/web-alb/68cc75fad6dbc249
+  LoadBalancerName:
+    Type: String
+    Default: app/web-alb/68cc75fad6dbc249
+    Description: The last part of the load balancer ARN, needed by the scaling rule
+  DatabaseHost:
+    Type: String
+    Default: countries-db.cn3jjposyw7w.us-east-1.rds.amazonaws.com
+    Description: Change this to point the site at a restored database
+  SecretName:
+    Type: String
+    Default: rds!db-5cf50544-8c4d-4bf5-918d-a0da2fac495f
+    Description: Name of the secret, not the password itself
+  RequestsPerServer:
+    Type: Number
+    Default: 600
+    MinValue: 1
+    Description: Requests per server per minute that scaling aims for
+
+Resources:
+
+  # 1. How each new server is built
+  WebLaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateName: esro-web-lt
+      LaunchTemplateData:
+        ImageId: !Ref ImageId
+        InstanceType: t2.micro
+        IamInstanceProfile:
+          Name: !Ref InstanceProfile
+        SecurityGroupIds:
+          - !Ref WebSecurityGroup
+        MetadataOptions:
+          HttpTokens: required          # only the safer version of instance metadata
+        BlockDeviceMappings:
+          - DeviceName: /dev/xvda
+            Ebs:
+              VolumeSize: 8
+              VolumeType: gp3
+              Encrypted: true           # K1: uses the AWS managed key aws/ebs
+              DeleteOnTermination: true
+        TagSpecifications:
+          - ResourceType: instance
+            Tags:
+              - {Key: Name, Value: esro-web}
+              - {Key: Project, Value: ESRO-Phase2}
+              - {Key: Owner, Value: "26058602"}
+              - {Key: Environment, Value: lab}
+          - ResourceType: volume
+            Tags:
+              - {Key: Name, Value: esro-web}
+              - {Key: Project, Value: ESRO-Phase2}
+              - {Key: Owner, Value: "26058602"}
+              - {Key: Environment, Value: lab}
+        UserData:
+          # Runs once when a server starts. Nothing is downloaded.
+          Fn::Base64: !Sub |
+            #!/bin/bash -e
+            rm -f /var/cache/esro/login.json
+            cat > /etc/esro/site.json <<'EOF'
+            {
+              "db_host": "${DatabaseHost}",
+              "db_name": "countries",
+              "secret": "${SecretName}",
+              "region": "${AWS::Region}"
+            }
+            EOF
+
+  # 2. Which servers the load balancer may send visitors to
+  WebTargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      Name: esro-web-tg
+      VpcId: !Ref VpcId
+      Port: 80
+      Protocol: HTTP
+      TargetType: instance
+      HealthCheckPath: /
+      HealthCheckIntervalSeconds: 10
+      HealthCheckTimeoutSeconds: 5
+      HealthyThresholdCount: 2
+      UnhealthyThresholdCount: 2
+      TargetGroupAttributes:
+        - Key: deregistration_delay.timeout_seconds
+          Value: "30"
+      Tags:
+        - {Key: Project, Value: ESRO-Phase2}
+        - {Key: Owner, Value: "26058602"}
+        - {Key: Environment, Value: lab}
+
+  # 3. Send port 80 traffic to those servers
+  WebListener:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Properties:
+      LoadBalancerArn: !Ref LoadBalancerArn
+      Port: 80
+      Protocol: HTTP
+      DefaultActions:
+        - Type: forward
+          TargetGroupArn: !Ref WebTargetGroup
+
+  # 4. Keep two to four servers running across both Availability Zones
+  WebAutoScalingGroup:
+    Type: AWS::AutoScaling::AutoScalingGroup
+    DependsOn: WebListener
+    UpdatePolicy:
+      AutoScalingRollingUpdate:         # replace servers one at a time after a change
+        MinInstancesInService: 2
+        MaxBatchSize: 1
+        PauseTime: PT2M
+        SuspendProcesses:
+          - AlarmNotification
+    Properties:
+      AutoScalingGroupName: esro-web-asg
+      MinSize: "2"
+      MaxSize: "4"
+      VPCZoneIdentifier: !Ref PrivateSubnets
+      LaunchTemplate:
+        LaunchTemplateId: !Ref WebLaunchTemplate
+        Version: !GetAtt WebLaunchTemplate.LatestVersionNumber
+      TargetGroupARNs:
+        - !Ref WebTargetGroup
+      HealthCheckType: ELB              # also replace a server whose website stops answering
+      HealthCheckGracePeriod: 120
+      DefaultInstanceWarmup: 60
+      Tags:
+        - {Key: Project, Value: ESRO-Phase2, PropagateAtLaunch: false}
+        - {Key: Owner, Value: "26058602", PropagateAtLaunch: false}
+        - {Key: Environment, Value: lab, PropagateAtLaunch: false}
+
+  # 5. Add or remove servers to hold a steady number of requests per server
+  WebScalingPolicy:
+    Type: AWS::AutoScaling::ScalingPolicy
+    Properties:
+      AutoScalingGroupName: !Ref WebAutoScalingGroup
+      PolicyType: TargetTrackingScaling
+      TargetTrackingConfiguration:
+        TargetValue: !Ref RequestsPerServer
+        PredefinedMetricSpecification:
+          PredefinedMetricType: ALBRequestCountPerTarget
+          ResourceLabel: !Sub "${LoadBalancerName}/${WebTargetGroup.TargetGroupFullName}"
+
+  # 6. Act faster on a sudden rise. The rule above waits for several busy minutes in a row.
+  #    This one adds two servers after a single busy minute, so that P2 is met.
+  FastScaleOutPolicy:
+    Type: AWS::AutoScaling::ScalingPolicy
+    Properties:
+      AutoScalingGroupName: !Ref WebAutoScalingGroup
+      PolicyType: StepScaling
+      AdjustmentType: ChangeInCapacity
+      StepAdjustments:
+        - MetricIntervalLowerBound: 0
+          ScalingAdjustment: 2
+
+  BusyMinuteAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: esro-busy-minute
+      AlarmDescription: More than 900 requests per server in one minute
+      Namespace: AWS/ApplicationELB
+      MetricName: RequestCountPerTarget
+      Dimensions:
+        - {Name: LoadBalancer, Value: !Ref LoadBalancerName}
+        - {Name: TargetGroup, Value: !GetAtt WebTargetGroup.TargetGroupFullName}
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 900
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref FastScaleOutPolicy
+
+Outputs:
+  AutoScalingGroup:
+    Value: !Ref WebAutoScalingGroup
+  TargetGroup:
+    Value: !Ref WebTargetGroup

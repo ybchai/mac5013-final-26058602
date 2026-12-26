@@ -1,0 +1,107 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Private connections from the ESRO web servers to AWS, replacing the NAT gateway (C1, K3)
+
+Parameters:
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+    Default: vpc-057a449863bfc4066
+    Description: Project VPC
+  PrivateSubnet1:
+    Type: AWS::EC2::Subnet::Id
+    Default: subnet-02cc31b5371747205
+    Description: Private Subnet 1
+  PrivateSubnet2:
+    Type: AWS::EC2::Subnet::Id
+    Default: subnet-0de36c40743a09eda
+    Description: Private Subnet 2
+  WebSecurityGroup:
+    Type: AWS::EC2::SecurityGroup::Id
+    Default: sg-04cdb71f7b666821d
+    Description: Inventory-App, the web servers' security group
+  PrivateRouteTables:
+    Type: CommaDelimitedList
+    Default: rtb-0b9fc9a2194fa1da4
+    AllowedPattern: "rtb-[0-9a-f]+"
+    Description: Private Route Table App, used by both private web subnets
+
+Resources:
+
+  # 1. Only the web servers may use these connections, and only on port 443
+  EndpointSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupName: esro-endpoint-sg
+      GroupDescription: HTTPS from the web servers only
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          SourceSecurityGroupId: !Ref WebSecurityGroup
+          Description: HTTPS from the web servers
+      Tags:
+        - {Key: Name, Value: esro-endpoint-sg}
+        - {Key: Project, Value: ESRO-Phase2}
+        - {Key: Owner, Value: "26058602"}
+        - {Key: Environment, Value: lab}
+
+  # 2. Secrets Manager, in both Availability Zones because the website depends on it
+  SecretsManagerEndpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcEndpointType: Interface
+      ServiceName: !Sub com.amazonaws.${AWS::Region}.secretsmanager
+      VpcId: !Ref VpcId
+      SubnetIds: [!Ref PrivateSubnet1, !Ref PrivateSubnet2]
+      SecurityGroupIds: [!Ref EndpointSecurityGroup]
+      PrivateDnsEnabled: true
+      Tags:
+        - {Key: Name, Value: esro-secretsmanager}
+        - {Key: Project, Value: ESRO-Phase2}
+        - {Key: Owner, Value: "26058602"}
+        - {Key: Environment, Value: lab}
+
+  # 3. Session Manager needs two endpoints. One zone is enough, because only administrators use them.
+  SsmEndpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcEndpointType: Interface
+      ServiceName: !Sub com.amazonaws.${AWS::Region}.ssm
+      VpcId: !Ref VpcId
+      SubnetIds: [!Ref PrivateSubnet1]
+      SecurityGroupIds: [!Ref EndpointSecurityGroup]
+      PrivateDnsEnabled: true
+      Tags:
+        - {Key: Name, Value: esro-ssm}
+        - {Key: Project, Value: ESRO-Phase2}
+        - {Key: Owner, Value: "26058602"}
+        - {Key: Environment, Value: lab}
+
+  SsmMessagesEndpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcEndpointType: Interface
+      ServiceName: !Sub com.amazonaws.${AWS::Region}.ssmmessages
+      VpcId: !Ref VpcId
+      SubnetIds: [!Ref PrivateSubnet1]
+      SecurityGroupIds: [!Ref EndpointSecurityGroup]
+      PrivateDnsEnabled: true
+      Tags:
+        - {Key: Name, Value: esro-ssmmessages}
+        - {Key: Project, Value: ESRO-Phase2}
+        - {Key: Owner, Value: "26058602"}
+        - {Key: Environment, Value: lab}
+
+  # 4. S3, free of charge, so that Amazon Linux updates still work without the internet
+  S3Endpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcEndpointType: Gateway
+      ServiceName: !Sub com.amazonaws.${AWS::Region}.s3
+      VpcId: !Ref VpcId
+      RouteTableIds: !Ref PrivateRouteTables
+      Tags:
+        - {Key: Name, Value: esro-s3}
+        - {Key: Project, Value: ESRO-Phase2}
+        - {Key: Owner, Value: "26058602"}
+        - {Key: Environment, Value: lab}

@@ -1,0 +1,51 @@
+Test:     baseline, 60 users, 10m
+Site:     http://web-alb-300030723.us-east-1.elb.amazonaws.com
+Account:  068329583539
+ALB:      arn:aws:elasticloadbalancing:us-east-1:068329583539:loadbalancer/app/web-alb/68cc75fad6dbc249
+Database: arn:aws:rds:us-east-1:068329583539:db:countries-db
+Start:    2026-12-25 07:50:02 UTC
+
+
+  █ THRESHOLDS 
+
+    bad_pages
+    ✗ 'rate<0.01' rate=53.45%
+
+    http_req_duration
+    ✗ 'p(95)<800' p(95)=2.52s
+
+
+  █ TOTAL RESULTS 
+
+    checks_total.......: 33712  55.851965/s
+    checks_succeeded...: 46.54% 15692 out of 33712
+    checks_failed......: 53.45% 18020 out of 33712
+
+    ✗ status is 200
+      ↳  46% — ✓ 7846 / ✗ 9010
+    ✗ page contains country data
+      ↳  46% — ✓ 7846 / ✗ 9010
+
+    CUSTOM
+    bad_pages......................: 53.45% 9010 out of 16856
+
+    HTTP
+    http_req_duration..............: avg=1.13s    min=121.24ms med=1.04s   p(90)=2.28s p(95)=2.52s p(99)=2.85s max=3.79s
+      { expected_response:true }...: avg=652.91ms min=175.79ms med=274.1ms p(90)=1.67s p(95)=2.22s p(99)=2.76s max=3.32s
+    http_req_failed................: 53.45% 9010 out of 16856
+    http_reqs......................: 16856  27.925982/s
+
+    EXECUTION
+    iteration_duration.............: avg=2.14s    min=1.12s    med=2.04s   p(90)=3.28s p(95)=3.52s p(99)=3.85s max=4.79s
+    iterations.....................: 16856  27.925982/s
+    vus............................: 3      min=3             max=60
+    vus_max........................: 60     min=60            max=60
+
+    NETWORK
+    data_received..................: 90 MB  149 kB/s
+    data_sent......................: 3.3 MB 5.4 kB/s
+
+
+
+time="2026-12-25T08:00:05Z" level=error msg="thresholds on metrics 'bad_pages, http_req_duration' have been crossed"
+End:      2026-12-25 08:00:05 UTC

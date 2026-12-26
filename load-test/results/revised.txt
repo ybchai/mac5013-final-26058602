@@ -1,0 +1,48 @@
+Test:     revised, 60 users, 10m
+Site:     http://web-alb-300030723.us-east-1.elb.amazonaws.com
+Account:  068329583539
+ALB:      arn:aws:elasticloadbalancing:us-east-1:068329583539:loadbalancer/app/web-alb/68cc75fad6dbc249
+Database: arn:aws:rds:us-east-1:068329583539:db:countries-db
+Start:    2026-12-25 14:28:55 UTC
+
+
+  █ THRESHOLDS 
+
+    bad_pages
+    ✓ 'rate<0.01' rate=0.00%
+
+    http_req_duration
+    ✓ 'p(95)<800' p(95)=4.5ms
+
+
+  █ TOTAL RESULTS 
+
+    checks_total.......: 71762   119.415194/s
+    checks_succeeded...: 100.00% 71762 out of 71762
+    checks_failed......: 0.00%   0 out of 71762
+
+    ✓ status is 200
+    ✓ page contains country data
+
+    CUSTOM
+    bad_pages......................: 0.00%  0 out of 35881
+
+    HTTP
+    http_req_duration..............: avg=3.15ms min=924.29µs med=2.27ms p(90)=3.68ms p(95)=4.5ms p(99)=8.81ms max=1.38s
+      { expected_response:true }...: avg=3.15ms min=924.29µs med=2.27ms p(90)=3.68ms p(95)=4.5ms p(99)=8.81ms max=1.38s
+    http_req_failed................: 0.00%  0 out of 35881
+    http_reqs......................: 35881  59.707597/s
+
+    EXECUTION
+    iteration_duration.............: avg=1s     min=1s       med=1s     p(90)=1s     p(95)=1s    p(99)=1s     max=2.38s
+    iterations.....................: 35881  59.707597/s
+    vus............................: 60     min=60         max=60
+    vus_max........................: 60     min=60         max=60
+
+    NETWORK
+    data_received..................: 400 MB 665 kB/s
+    data_sent......................: 6.9 MB 12 kB/s
+
+
+
+End:      2026-12-25 14:38:56 UTC

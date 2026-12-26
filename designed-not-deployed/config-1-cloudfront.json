@@ -1,0 +1,23 @@
+{
+  "Origins": { "Quantity": 1, "Items": [{
+    "Id": "alb",
+    "DomainName": "<alb-dns-name>",
+    "CustomOriginConfig": {
+      "HTTPPort": 80,
+      "HTTPSPort": 443,
+      "OriginProtocolPolicy": "http-only"
+    }
+  }]},
+  "DefaultCacheBehavior": {
+    "TargetOriginId": "alb",
+    "ViewerProtocolPolicy": "redirect-to-https",
+    "AllowedMethods": {
+      "Quantity": 7,
+      "Items": ["GET", "HEAD", "OPTIONS", "PUT", "POST", "PATCH", "DELETE"]
+    },
+    "CachePolicyId": "<managed CachingDisabled policy>",
+    "OriginRequestPolicyId": "<managed AllViewer policy>"
+  },
+  "ViewerCertificate": { "CloudFrontDefaultCertificate": true },
+  "WebACLId": "<web-acl-arn>"
+}

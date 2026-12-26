@@ -1,0 +1,17 @@
+{
+  "Name": "rate-limit-per-ip",
+  "Priority": 1,
+  "Statement": {
+    "RateBasedStatement": {
+      "Limit": 10000,
+      "EvaluationWindowSec": 300,
+      "AggregateKeyType": "IP"
+    }
+  },
+  "Action": { "Count": {} },
+  "VisibilityConfig": {
+    "SampledRequestsEnabled": true,
+    "CloudWatchMetricsEnabled": true,
+    "MetricName": "rate-limit-per-ip"
+  }
+}

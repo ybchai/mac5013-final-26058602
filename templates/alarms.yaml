@@ -1,0 +1,52 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Two health alarms for the ESRO website - failing pages and slow pages
+
+Parameters:
+  LoadBalancerName:
+    Type: String
+    Default: app/web-alb/68cc75fad6dbc249
+    Description: The last part of the load balancer ARN
+
+Resources:
+
+  # 1. Pages are failing. This alarm would have caught the baseline problem.
+  FailingPagesAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: esro-failing-pages
+      AlarmDescription: More than 5 failed pages in one minute
+      Namespace: AWS/ApplicationELB
+      MetricName: HTTPCode_Target_5XX_Count
+      Dimensions:
+        - {Name: LoadBalancer, Value: !Ref LoadBalancerName}
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 5
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      Tags:
+        - {Key: Project, Value: ESRO-Phase2}
+        - {Key: Owner, Value: "26058602"}
+        - {Key: Environment, Value: lab}
+
+  # 2. Pages are slower than the P1 target for three minutes in a row.
+  SlowPagesAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: esro-slow-pages
+      AlarmDescription: 95th percentile response time above 800 ms for three minutes
+      Namespace: AWS/ApplicationELB
+      MetricName: TargetResponseTime
+      Dimensions:
+        - {Name: LoadBalancer, Value: !Ref LoadBalancerName}
+      ExtendedStatistic: p95
+      Period: 60
+      EvaluationPeriods: 3
+      Threshold: 0.8
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      Tags:
+        - {Key: Project, Value: ESRO-Phase2}
+        - {Key: Owner, Value: "26058602"}
+        - {Key: Environment, Value: lab}
